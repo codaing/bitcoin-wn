@@ -9,9 +9,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-MDK_REPO = "https://github.com/marmot-protocol/mdk.git"
-MDK_VERSION = "0.24.0"
-MDK_TAG = f"v{MDK_VERSION}"
+MDK_REPO = "https://github.com/codaing/mdk.git"
+MDK_VERSION = "0.25.0-dev"
+MDK_TAG = "feat/wnd-windows-support"
 
 ENV_WND_PATH = "BITCOIN_WN_WND_PATH"
 

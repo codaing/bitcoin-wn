@@ -60,30 +60,71 @@ class WndConfig:
         return default
 
 
+def windows_pipe_name(socket_path: Path) -> str:
+    """Map a `--socket` path to the Windows Named Pipe name used by `wnd`."""
+    raw = str(socket_path)
+    if raw.lower().startswith("\\\\.\\pipe\\"):
+        return raw
+    import hashlib
+
+    normalized = str(socket_path.expanduser().resolve()).lower()
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:32]
+    return f"\\\\.\\pipe\\wn-{digest}"
+
+
+def _ipc_request_windows(socket_path: Path, raw_line: bytes, timeout: float) -> bytes:
+    """Send one NDJSON frame over a local Windows Named Pipe and read the first line."""
+    pipe_name = windows_pipe_name(socket_path)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with open(pipe_name, "r+b", buffering=0) as pipe:
+                pipe.write(raw_line)
+                chunks: list[bytes] = []
+                while True:
+                    chunk = pipe.read(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    if b"\n" in chunk:
+                        break
+                if not chunks:
+                    raise WndDaemonError("wnd closed pipe without responding")
+                return b"".join(chunks).split(b"\n", 1)[0]
+        except OSError as exc:
+            # ERROR_PIPE_BUSY (231) or pipe briefly unavailable while starting
+            if time.monotonic() >= deadline:
+                raise WndDaemonError(f"Failed to connect to wnd pipe {pipe_name}: {exc}") from exc
+            time.sleep(0.02)
+
+
 def _ipc_request(socket_path: Path, payload: Any, timeout: float = 2.0) -> dict[str, Any]:
     """Send a single NDJSON control request (`Ping`, `Status`, `Shutdown`) to `wnd`."""
-    if not hasattr(socket, "AF_UNIX"):
-        raise WndDaemonError("Unix domain sockets are not supported on this platform")
-
     raw_line = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect(str(socket_path))
-        sock.sendall(raw_line)
-        sock.shutdown(socket.SHUT_WR)
-        chunks: list[bytes] = []
-        while True:
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            if b"\n" in chunk:
-                break
 
-    if not chunks:
-        raise WndDaemonError("wnd closed connection without responding")
+    if os.name == "nt":
+        first_line = _ipc_request_windows(socket_path, raw_line, timeout)
+    else:
+        if not hasattr(socket, "AF_UNIX"):
+            raise WndDaemonError("Unix domain sockets are not supported on this platform")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect(str(socket_path))
+            sock.sendall(raw_line)
+            sock.shutdown(socket.SHUT_WR)
+            chunks: list[bytes] = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                if b"\n" in chunk:
+                    break
 
-    first_line = b"".join(chunks).split(b"\n", 1)[0]
+        if not chunks:
+            raise WndDaemonError("wnd closed connection without responding")
+        first_line = b"".join(chunks).split(b"\n", 1)[0]
+
     parsed = json.loads(first_line.decode("utf-8"))
     if not isinstance(parsed, dict):
         raise WndDaemonError(f"Unexpected wnd IPC response type: {type(parsed).__name__}")

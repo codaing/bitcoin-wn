@@ -27,7 +27,17 @@ def test_platform_binary_name() -> None:
 
 
 def test_mdk_version_constants() -> None:
-    assert MDK_TAG == f"v{MDK_VERSION}"
+    assert MDK_VERSION
+    assert MDK_TAG
+
+
+def test_windows_pipe_name(tmp_path: Path) -> None:
+    from bitcoin_wn.daemon import windows_pipe_name
+
+    assert windows_pipe_name(Path(r"\\.\pipe\custom-wn")) == r"\\.\pipe\custom-wn"
+    derived = windows_pipe_name(tmp_path / "wnd.sock")
+    assert derived.startswith("\\\\.\\pipe\\wn-")
+    assert len(derived) == len("\\\\.\\pipe\\wn-") + 32
 
 
 def test_env_override_missing_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -37,6 +47,8 @@ def test_env_override_missing_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 
 
 def test_env_override_valid_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("Shell script stub is Unix-only")
     fake = tmp_path / "wnd"
     fake.write_text("#!/bin/sh\necho 'wnd 0.24.0'\n", encoding="utf-8")
     fake.chmod(0o755)
@@ -74,15 +86,21 @@ def test_live_wnd_lifecycle(tmp_path: Path) -> None:
     except WndBinaryNotFoundError:
         pytest.skip("No wnd binary available in test environment")
 
-    if not os.access(wnd_path, os.X_OK):
+    if os.name != "nt" and not os.access(wnd_path, os.X_OK):
         pytest.skip(f"{wnd_path} is not executable")
 
-    # macOS Unix domain sockets have a 104-byte sun_path limit (and wnd uses a
-    # sibling staging dir when binding), whereas pytest's tmp_path on macOS
-    # runners exceeds 100 bytes. Use a short /tmp directory for the socket.
+    # On Unix/macOS, stay well under the 104-byte sun_path limit by placing
+    # the socket inside a short /tmp directory. On Windows, wnd maps any path
+    # to a local Named Pipe (`\\.\pipe\wn-<hash>`).
+    import contextlib
     import tempfile
 
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="bwn-") as sock_dir:
+    ctx = (
+        tempfile.TemporaryDirectory(dir="/tmp", prefix="bwn-")
+        if os.name != "nt"
+        else contextlib.nullcontext(str(tmp_path))
+    )
+    with ctx as sock_dir:
         socket_path = Path(sock_dir) / "w.sock"
         cfg = WndConfig(
             home_dir=tmp_path / "home",
