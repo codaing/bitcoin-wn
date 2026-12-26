@@ -74,9 +74,7 @@ jobs:
 
       - name: Build wnd binary
         working-directory: mdk-src
-        shell: pwsh
-        run: |
-          cargo build -p wn-cli --bin wnd --release --target "${{ matrix.target }}"
+        run: cargo build -p wn-cli --bin wnd --release --target "${{ matrix.target }}"
 
       - name: Build platform wheel
         shell: bash
