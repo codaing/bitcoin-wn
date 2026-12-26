@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bitcoin-wn"
-version = "0.1.0"
+version = "0.1.1"
 description = "Minimal Python wrapper and wheel distribution for the official Marmot / White Noise wnd daemon."
 readme = "README.md"
 license = { text = "MIT" }

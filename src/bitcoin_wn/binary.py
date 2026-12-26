@@ -11,7 +11,7 @@ from pathlib import Path
 
 MDK_REPO = "https://github.com/codaing/mdk.git"
 MDK_VERSION = "0.25.0-dev"
-MDK_TAG = "feat/wnd-windows-support"
+MDK_TAG = "73aa44cfb74bd8c7f760f22e921a97243ab96a61"
 
 ENV_WND_PATH = "BITCOIN_WN_WND_PATH"
 
