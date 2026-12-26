@@ -48,7 +48,16 @@ class WndConfig:
     def resolved_socket_path(self) -> Path:
         if self.socket_path is not None:
             return self.socket_path.expanduser().resolve()
-        return self.home_dir.expanduser().resolve() / "dev" / "wnd.sock"
+        default = self.home_dir.expanduser().resolve() / "dev" / "wnd.sock"
+        if hasattr(socket, "AF_UNIX") and len(str(default).encode("utf-8")) > 80:
+            import hashlib
+
+            digest = hashlib.sha256(str(default).encode("utf-8")).hexdigest()[:16]
+            base = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+            if len(str(base).encode("utf-8")) > 40:
+                base = Path("/tmp")
+            return base / "bitcoin-wn" / f"w-{digest}.sock"
+        return default
 
 
 def _ipc_request(socket_path: Path, payload: Any, timeout: float = 2.0) -> dict[str, Any]:

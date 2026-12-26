@@ -77,24 +77,29 @@ def test_live_wnd_lifecycle(tmp_path: Path) -> None:
     if not os.access(wnd_path, os.X_OK):
         pytest.skip(f"{wnd_path} is not executable")
 
-    # Keep socket path short to stay well within Unix domain socket length limits
-    socket_path = tmp_path / "wnd.sock"
-    cfg = WndConfig(
-        home_dir=tmp_path / "home",
-        socket_path=socket_path,
-        discovery_relays=("wss://127.0.0.1:1",),
-        default_account_relays=("wss://127.0.0.1:1",),
-        secret_store="file",
-        startup_timeout=15.0,
-        wnd_path=wnd_path,
-    )
-    with WndDaemon(cfg) as daemon:
-        assert daemon.is_running()
-        assert daemon.socket_path == socket_path.resolve()
-        assert daemon.health_check()
-        status = daemon.status()
-        assert status["running"] is True
-        assert status["pid"] == daemon.pid
+    # macOS Unix domain sockets have a 104-byte sun_path limit (and wnd uses a
+    # sibling staging dir when binding), whereas pytest's tmp_path on macOS
+    # runners exceeds 100 bytes. Use a short /tmp directory for the socket.
+    import tempfile
 
-    assert not daemon.is_running()
-    assert not daemon.ping(timeout=0.5)
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="bwn-") as sock_dir:
+        socket_path = Path(sock_dir) / "w.sock"
+        cfg = WndConfig(
+            home_dir=tmp_path / "home",
+            socket_path=socket_path,
+            discovery_relays=("wss://127.0.0.1:1",),
+            default_account_relays=("wss://127.0.0.1:1",),
+            secret_store="file",
+            startup_timeout=15.0,
+            wnd_path=wnd_path,
+        )
+        with WndDaemon(cfg) as daemon:
+            assert daemon.is_running()
+            assert daemon.socket_path == socket_path.resolve()
+            assert daemon.health_check()
+            status = daemon.status()
+            assert status["running"] is True
+            assert status["pid"] == daemon.pid
+
+        assert not daemon.is_running()
+        assert not daemon.ping(timeout=0.5)
