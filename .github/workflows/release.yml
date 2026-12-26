@@ -43,6 +43,10 @@ jobs:
             target: x86_64-pc-windows-msvc
             platform_tag: win_amd64
             bin_ext: ".exe"
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            platform_tag: win_arm64
+            bin_ext: ".exe"
     steps:
       - uses: actions/checkout@v4
 
